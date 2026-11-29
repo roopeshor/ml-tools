@@ -43,8 +43,7 @@ REPLACEMENTS = [
     # 'ക്കെേരാ'  -> 'ക്കെരോ'
     (rf"(?P<f>{syll})െേ(?P<s>{syll})ാ" , r"\g<f>െ\g<s>ോ"),
     (rf"(?P<f>{syll})േെ(?P<s>{syll})ാ" , r"\g<f>േ\g<s>ൊ"),
-    (rf"(?P<f>{syll})േ(?P<s>{syll})ാ" , r"\g<f>\g<s>ോ"),
-    (rf"(?P<f>{syll})െ(?P<s>{syll})ാ" , r"\g<f>\g<s>ൊ"),
+
     # 'തോെട' -> 'തോടെ'
     (rf"(?P<f>{syll})ോെ(?P<s>{syll})" , r"\g<f>ോ\g<s>െ"),
     (rf"(?P<f>{syll})ൊേ(?P<s>{syll})" , r"\g<f>ൊ\g<s>േ"),
@@ -82,14 +81,14 @@ REPLACEMENTS = [
     # 'ത്തൎി' -> 'ൎത്തി'
     # 'ത്തൎാ' -> 'ൎത്താ'
     # 'ത്ത ൎ' -> 'ൎത്ത '
-    (rf"(?P<f>{syll})\s?ൎ\s?(?P<a>[ിീുൂൃംാൊേ ])" , r"ൎ\g<f>\g<a>"),
+    # 'ധൎ്വ' -> 'ൎധ്വ'
+    (rf"(?P<f>{syll})\s?ൎ\s?(?P<a>(ി|ീ|ു|ൂ|ം|ോ|ൊ|്വ|്യ|ൃ))" , r"ൎ\g<f>\g<a>"),
     
+    # 'ത്തൎ ' -> 'ൎത്തി'
+    (rf"(?P<f>{syll})ൎ(?={wb})" , r"ൎ\g<f>"),
+
     # 'ളുെട ' -> 'ളുടെ'
     (rf"(?P<a>(യ|ള))ു(?P<b>(െ|േ))(?P<f>{syll})(?={wb})" , r"\g<a>ു\g<f>\g<b>"),
-
-    # 'സംേഖ്യ' -> 'സംഖ്യേ'
-    (rf"(?P<e>[േെ])(?P<f>{syll})്യ" , r"ം\g<f>്യ\g<e>"),
-    (rf"(?P<e>[േെ])(?P<f>{syll})" , r"ം\g<f>\g<e>"),
 
     # 'ത്ത ം' -> 'ത്തം'
     (rf"(?P<f>{syll}) ം", r"\g<f>ം"),
@@ -132,6 +131,7 @@ REPLACEMENTS = [
     ("ദ്ധൎങ്ങ" , "ൎദ്ധങ്ങ"),
     ("നേട " , "നടേ "),
     ("പരാമശൎവ" , "പരാമൎശവ"),
+    ("സംേഖ്യ", "സംഖ്യേ"),
     
     
     (r"(\u00A0|\u200B)", " "),
@@ -141,30 +141,35 @@ REPLACEMENTS = [
 ]
 
 
+
 def replace_in_file(filename):
     path = Path(filename)
-
     if not path.is_file():
         print(f"Error: File not found: {filename}")
         return
 
     text = path.read_text(encoding="utf-8")
-
-    print(f"Processing: {path}")
-
+    print(f"Processing: {path}\n")
     for pattern, replacement in REPLACEMENTS:
-        text, count = re.subn(pattern, replacement, text)
-        print(f"  /{pattern}/ -> {replacement!r} [{count} occurance]")
+        instances = []
 
-    # Overwrite the original file
+        def replacer(match):
+            original = match.group(0)
+            replaced = match.expand(replacement)
+            instances.append((original, replaced))
+            print(f'    "{original}" -> "{replaced}"')
+            return replaced
+
+        text = re.sub(pattern, replacer, text)
+        print(f"/{pattern}/: {len(instances)} instances")
+        if instances:
+            for original, replaced in instances:
+                print(f'    "{original}" -> "{replaced}"')
+
     path.write_text(text, encoding="utf-8")
-
-    print("Done.")
-
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print(f"Usage: {sys.argv[0]} <filename>")
         sys.exit(1)
-
     replace_in_file(sys.argv[1])
