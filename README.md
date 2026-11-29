@@ -21,6 +21,7 @@ Eg:
 	ജലധിശ്ചാന്ത്യം മദ്ധ്യം പരാദ്ധൎമിതി ദശഗുണോത്തരാസ്സംജ്ഞാഃ |
 	സംഖ്യായാ സ്ഥാനാനാം വ്യവഹാരാൎത്ഥം കൃരാഃ പൂർവൈഃ
 
-It uses regex to find unusual combinations and substites
-them with appropriate order. It doesn't use dictionaries,
-hence there maybe false positives or spelling mistakes.
+It uses regex to find unusual combinations of vowels and consonents and reorders them.
+It also substitutes some special characters like stylyzed quotes with regular ones.
+Removes all ZWNJ and ZWJ.
+It doesn't use dictionaries, hence there maybe false positives or spelling mistakes.
