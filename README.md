@@ -24,4 +24,4 @@ Eg:
 It uses regex to find unusual combinations of vowels and consonents and reorders them.
 It also substitutes some special characters like stylyzed quotes with regular ones.
 Removes all ZWNJ and ZWJ.
-It doesn't use dictionaries, hence there maybe false positives or spelling mistakes.
+It doesn't use actual dictionary, hence there maybe false positives or spelling mistakes.
