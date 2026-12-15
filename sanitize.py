@@ -9,159 +9,158 @@ But in most cases it makes a given text much easier to work with
 """
 
 from pathlib import Path
-import re
+import regex as re
 import sys
 
 # a syllable: ക്ക, ണ്ട. Still including അ-ഔ for single letter match
 syll = r"([അ-ഹ])(്([അ-ഹ]))?"
-vow = r"([അ-ഔൽൻൺൾർ])"
 
 # white space
 ws = r"[\s\n\r]"
 
 # everything except malayalam unicode range is word boundary
-NOT_ML_BEFORE = r"(?<![ഀ-ൿ])"
-NOT_ML_AFTER  = r"(?![ഀ-ൿ])"
+notMlB = r"(?<![ഀ-ൿ])"
+notMlA = r"(?![ഀ-ൿ])"
 
-# (regex_pattern, replacement_string)
-REPLACEMENTS = [
-    (r"[“”]", '"'),
-    (r"[‘’]", "'"),
+# matches independent vovels, non ml characters, dependent vovel chars followed by anusvaram: െം,  േം, etc.
+ivov_nml_dvol = r"([അ-ഔ]|[^ഀ-ൿ]|([ാീിുൂെോേൗൈൊ]ം))"
 
-    ("ന്\u200D", "ൻ"),
-    ("ണ്\u200D", "ൺ"),
-    ("ര്\u200D", "ർ"),
-    ("ല്\u200D", "ൽ"),
-    ("ള്\u200D", "ൾ"),
+PATTERN_RE = {
+    "qtd": (r"[“”]", '"'),
+    "qts": (r"[‘’]", "'"),
+
+    "chillu1": ("ന്\u200D", "ൻ"),
+    "chillu2": ("ണ്\u200D", "ൺ"),
+    "chillu3": ("ര്\u200D", "ർ"),
+    "chillu4": ("ല്\u200D", "ൽ"),
+    "chillu5": ("ള്\u200D", "ൾ"),
     
-    (r"(\uFEFF|\uFFFE|\u2060|\u00AD|\u200D|\u200B)" , ""),
+    # not a good idea, eg: ദിഗ്‌യോഗ്യത
+    # (r"(\uFEFF|\uFFFE|\u2060|\u00AD|\u200D|\u200B)" , ""),
 
+    # 'അെപ്ര' -> 'അപ്രെ'
     # '  േക്രാ'  -> ' ക്രോ'
-    (rf"{NOT_ML_BEFORE}േ(?P<f>{syll})്രാ", r"\g<f>്രോ"),
     # '  െക്രാ'  -> ' ക്രൊ'
-    (rf"{NOT_ML_BEFORE}െ(?P<f>{syll})്രാ", r"\g<f>്രൊ"),
-    # '  െക്ര'  -> ' ക്രെ'
-    (rf"{NOT_ML_BEFORE}(?P<a>[േെൈ])(?P<f>{syll})(?P<m>(്ര))", r"\g<f>\g<m>\g<a>"),
-    (rf"{NOT_ML_BEFORE}(?P<a>[െേൈ])(?P<f>{syll})" ,  r"\g<f>\g<a>"),
-    # 'ക ി' -> 'കി'
-    (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>[ിീാ്ൃൗംൄ])", r"\g<f>\g<a>"),
-    # ' േയാ' -> ` യോ`
-    (rf"{NOT_ML_BEFORE}േ(?P<f>{syll})ാ", r"\g<f>ോ"), 
-    (rf"{NOT_ML_BEFORE}െ(?P<f>{syll})ാ", r"\g<f>ൊ"), 
-    (rf"{NOT_ML_BEFORE}(?P<e>[ൊോൗൈ])(?P<f>{syll})", r"\g<f>\g<e>"), 
-    # 'ക+ േ+ ാ' -> ' കോ'
-    (rf"(?P<f>{syll})ൊ" , r"\g<f>ൊ"),
-    (rf"(?P<f>{syll})ോ" , r"\g<f>ോ"),
-    (rf"(?P<f>{syll})ൌ" , r"\g<f>ൌ"),
+    # 'അെപ്രാ' -> 'അപ്രൊ' : the end െ + ാ will be handled later by combine_vol*
+    # 'അെവൃ' -> 'അവൃെ'
+    # 'േസ്യെത്ത'  -> 'സ്യേത്തെ'
+    "jumbled vol r sound":
+        (rf"(?<={ivov_nml_dvol})(?P<a>(െ|േ|ൈ))(?P<f>{syll})(?P<m>(്ര|ൃ|്യ))", r"\g<f>\g<m>\g<a>"),
+
+    # ' െക'  -> 'കെ'
+    # 'ഉേപാ'  -> 'ഉപോ'
+    "vovel before cons":
+        (rf"(?<={ivov_nml_dvol})(?P<a>(െ|ോ|േ|ൈ|ൗ|ൊ))(?P<f>{syll})" ,  r"\g<f>\g<a>"),
 
     # 'ക്കെേരാ'  -> 'ക്കെരോ'
-    (rf"(?P<f>{syll})െേ(?P<s>{syll})ാ" , r"\g<f>െ\g<s>ോ"),
-    (rf"(?P<f>{syll})േെ(?P<s>{syll})ാ" , r"\g<f>േ\g<s>ൊ"),
-
-    # 'തോെട' -> 'തോടെ'
-    (rf"(?P<f>{syll})ോെ(?P<s>{syll})" , r"\g<f>ോ\g<s>െ"),
-    (rf"(?P<f>{syll})ൊേ(?P<s>{syll})" , r"\g<f>ൊ\g<s>േ"),
-
-    # 'ക്കെേര'  -> 'ക്കെരേ'
-    (rf"(?P<f>{syll})െോ(?P<s>{syll})" , r"\g<f>െ\g<s>ോ"),
-    (rf"(?P<f>{syll})േൊ(?P<s>{syll})" , r"\g<f>േ\g<s>ൊ"),
-    (rf"(?P<f>{syll})െേ(?P<s>{syll})" , r"\g<f>െ\g<s>േ"),
-    (rf"(?P<f>{syll})േെ(?P<s>{syll})" , r"\g<f>േ\g<s>െ"),
-
-    # 'ക്കിെതാ'  -> 'ക്കിതൊ'
-    (rf"(?P<f>{syll})(?P<d>[ിീുൂൃ])െ(?P<s>{syll})ാ" , r"\g<f>\g<d>\g<s>ൊ"),
-    (rf"(?P<f>{syll})(?P<d>[ിീുൂൃ])േ(?P<s>{syll})ാ" , r"\g<f>\g<d>\g<s>ോ"),
-    # 'ക്കിെത'  -> 'ക്കിതെ'
-    (rf"(?P<f>{syll})(?P<d>[ിീുൂൃ])(?P<e>[െേോൊ])(?P<s>{syll})" , r"\g<f>\g<d>\g<s>\g<e>"),
-    
-    # 'േസ്യെത്ത'  -> 'സ്യേത്തെ'
-    (rf"{NOT_ML_BEFORE}(?P<e1>[േെ])(?P<f>({syll}))്യ(?P<e2>[േെ])(?P<s>{syll})" , r"\g<f>്യ\g<e1>\g<s>\g<e2>"),
-
-    # 'ൎെത്ത' -> 'ൎത്തെ'
-    (rf"ൎെ(?P<f>{syll})ാ" , r"ൎ\g<f>ൊ"),
-    (rf"ൎേ(?P<f>{syll})ാ" , r"ൎ\g<f>ോ"),
-    (rf"ൎ(?P<a>[െേൊോ])(?P<f>{syll})" , r"ൎ\g<f>\g<a>"),
-
+    # 'ക്കോെത്ത' -> 'ക്കോത്തെ'
     # 'ത്െകാ' -> 'ത്കൊ'
     # 'ത്െതാ' -> 'ത്തൊ'
-    (r"([അ-ഹ])(്െ|െ്)([അ-ഹ])ാ" , r"\1്\3ൊ"),
-    (r"([അ-ഹ])(്േ|േ്)([അ-ഹ])ാ" , r"\1്\3ോ"),
-    (r"([അ-ഹ])്([െേോൊൈ])([അ-ഹ])" , r"\1്\3\2"),
-    (r"([അ-ഹ])([െേോൊൈ])്([അ-ഹ])" , r"\1്\3\2"),
-
-    # 'ത്തിൎ ' -> 'ൎത്തി'
-    (rf"(?P<f>{syll})(?P<a>[ിീുൂൃ])ൎ{NOT_ML_AFTER}" , r"ൎ\g<f>\g<a>"),
-
-    # 'ത്തൎി' -> 'ൎത്തി'
-    # 'ത്തൎാ' -> 'ൎത്താ'
-    # 'ധൎ്വ' -> 'ൎധ്വ'
-    (rf"(?P<f>{syll})\s?ൎ\s?(?P<a>(ി|ീ|ു|ൂ|ം|ോ|ൊ|്വ|്യ|ൃ|ാ))" , r"ൎ\g<f>\g<a>"),
-    
-    # 'ത്തൎ ' -> 'ൎത്ത'
-    (rf"(?P<f>{syll})ൎ{NOT_ML_AFTER}" , r"ൎ\g<f>"),
-    # 'ത്ത ൎ' -> 'ൎത്ത '
-    (rf"(?P<f>{syll})(?P<w>{ws})ൎ" , r"ൎ\g<f>\g<w>"),
-    
-    # 'വൎൎഗ' -> 'ൎവൎഗ'
-    (rf"(?P<f1>{syll})ൎൎ(?P<f2>{syll})" , r"ൎ\g<f1>ൎ\g<f2>"),
-
+    # 'ക്കിെതാ'  -> 'ക്കിതൊ'
+    # 'ക്കിെത'  -> 'ക്കിതെ'
+    # 'മേേല്പാ' -> 'മേല്പോ'
+    # 'ഉൌക' -> 'ഉെകൗ'
+    "reorder double vovel1":
+        (rf"(?P<s1>{syll})(?P<v1>(െ|ോ|േ|ൈ|ൗ|ൊ|്|ൌ))(?P<v2>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ))(?P<s2>{syll})" , r"\g<s1>\g<v1>\g<s2>\g<v2>"),
     # 'ളുെട ' -> 'ളുടെ '
     # 'ലൂെട ' -> 'ലൂടെ '
-    (rf"(?P<f1>{syll})(?P<a>[ുൂ])(?P<b>[െേ])(?P<f2>{syll}){NOT_ML_AFTER}" , r"\g<f1>\g<a>\g<f2>\g<b>"),
-    (rf"(?P<f1>{syll})(?P<a>[ുൂ])േ(?P<f2>{syll})ാ{NOT_ML_AFTER}" , r"\g<f1>\g<a>\g<f2>ോ"),
-    (rf"(?P<f1>{syll})(?P<a>[ുൂ])െ(?P<f2>{syll})ാ{NOT_ML_AFTER}" , r"\g<f1>\g<a>\g<f2>ൊ"),
+    # 'വാെക' -> 'വാകെ'
+    "reorder double vovel2":
+        (rf"(?P<s1>{syll})(?P<v1>(ി|ീ|ു|ൂ|െ|േ|ൈ|ൊ|ൗ|ൌ|ാ))(?P<v2>(ി|ീ|ു|ൂ|െ|േ|ൈ|ൊ|ൗ|ൌ))(?P<s2>{syll})", r"\g<s1>\g<v1>\g<s2>\g<v2>"),
 
-    # 'ത്ത ം' -> 'ത്തം'
-    (rf"(?P<f>{syll}) ം", r"\g<f>ം"),
+    # "ഉെക" -> "ഉകെ"
+    # "അിര" -> "അരി"
+    "reorder independent vovel then dependent":
+        (rf"(?P<iv>[അ-ഔ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<iv>\g<s>\g<dv>"),
     
-    # 'ഉേപ' -> 'ഉപേ'
-    (rf"(?P<n>{vow})േ(?P<f>{syll})ാ" , r"\g<n>\g<f>ോ"),
-    (rf"(?P<n>{vow})െ(?P<f>{syll})ാ" , r"\g<n>\g<f>ൊ"),
-    (rf"(?P<n>{vow})ൗെ(?P<f>{syll})ൌ" , r"\g<n>\g<f>ൊ"),
-    (rf"(?P<n>{vow})(?P<v>[ിീുൂൃെോേൗൈൊ])(?P<f>{syll})", r"\g<n>\g<f>\g<v>"),
+    # 'ക ി' -> 'കി'
+    "rm spaced dep vov":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ി|ീ|ാ|ൗ|ം|ൃ|ഃ|ൄ))", r"\g<f>\g<a>"),
+
+    # 'ക ്' -> 'ക്'
+    "rm spaced postmarks":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(്|ഁ|഼))", r"\g<f>\g<a>\g<w>"),
     
-    # 'മേേല്പാ' -> 'മേല്പോ'
-    (rf"(?P<f>{syll})(?P<a1>[െേോൊ])േ(?P<h>{syll})ാ", r"\g<f>\g<a1>\g<h>ോ"),
-    (rf"(?P<f>{syll})(?P<a1>[െേോൊ])െ(?P<h>{syll})ാ", r"\g<f>\g<a1>\g<h>ൊ"),
-    (rf"(?P<f>{syll})(?P<a1>[െേോൊൈ])(?P<a2>[െേോൊൈ])(?P<h>{syll})", r"\g<f>\g<a1>\g<h>\g<a2>"),
-    (rf"(?P<f>{syll})ാെ(?P<h>{syll})ാ", r"\g<f>ാ\g<h>ൊ"),
-    (rf"(?P<f>{syll})ാേ(?P<h>{syll})ാ", r"\g<f>ാ\g<h>ോ"),
-    (rf"(?P<f>{syll})ാ(?P<a>[െേൈ])(?P<h>{syll})", r"\g<f>ാ\g<h>\g<a>"),
+    # 'ക ൎ' -> 'ൎക'
+    "rm spaced premarks":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ൎ|഻))", r"\g<a>\g<f>\g<w>"),
     
-    # 'ൎഗ്ഗിേക്കാ' -> 'ൎഗ്ഗിക്കോ'
-    # 'ൎഗ്ഗിേക്ക' -> 'ൎഗ്ഗിക്കേ'
-    (rf"ൎ(?P<f>{syll})(?P<a>[ിീുൂ])(േ)(?P<h>{syll})ാ", r"ൎ\g<f>\g<a>\g<h>ോ"),
-    (rf"ൎ(?P<f>{syll})(?P<a>[ിീുൂ])(െ)(?P<h>{syll})ാ", r"ൎ\g<f>\g<a>\g<h>ൊ"),
-    (rf"ൎ(?P<f>{syll})(?P<a>[ിീുൂ])(?P<b>[േെൈ])(?P<h>{syll})", r"ൎ\g<f>\g<a>\g<h>\g<b>"),
+    # 'ൎെത' -> 'ൎത്തെ'
+    "reorder reph then vov":
+        (rf"(?P<r>(ൎ|഻))(?P<dv>(െ|ോ|േ|ൈ|ൗ|ൊ))(?P<f>{syll})", r"\g<r>\g<f>\g<dv>"),
 
+    #  "ക്കിൎ" -> "ൎക്കി"
+    "reorder valli, dheekh then reph at word end":
+        (rf"(?P<f>{syll})(?P<v>(ി|ീ|ൂ|ു|ാ|ൃ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    "reorder dheekh, anusv, visarg then reph at word end":
+        (rf"(?P<f>{syll})(?P<v>(ാം|ാ|ം|ഃ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    # "സ്സ്യൎ" -> "ൎസ്സ്യ"
+    "reorder diacritic then reph at word end":
+        (rf"(?P<f>{syll})(?P<v>(്യ|്ര|്വ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    # "ത്തൎ" -> "ൎത്ത"
+    "reorder syll then reph at word end":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>"),
 
-    (rf"ങെള{NOT_ML_AFTER}" , "ങളെ"),
-    (rf"ഇങ്ങെന{NOT_ML_AFTER}" , "ഇങ്ങനെ"),
-    (rf"രൂപെത്ത{NOT_ML_AFTER}" , "രൂപത്തെ"),
-    (rf"എന്നല്ലൊം{NOT_ML_AFTER}" , "എന്നെല്ലാം"),
-    (rf"നാശെമന്നു{NOT_ML_AFTER}" , "നാശമെന്നു"),
-    (rf"സംഖ്യകെള{NOT_ML_AFTER}" , "സംഖ്യകളെ"),
-    (rf"പാഠേഭദം{NOT_ML_AFTER}" , "പാഠഭേദം"),
-    (rf"അവെയ{NOT_ML_AFTER}" , "അവയെ"),
-    (rf"നേട{NOT_ML_AFTER}" , "നടേ"),
-    (rf"സ്ഥാനെത്ത{NOT_ML_AFTER}", "സ്ഥാനത്തെ"),
-    (rf"സ്ഥാനേത്തതു{NOT_ML_AFTER}", "സ്ഥാനത്തേതു"),
-    (rf"നെമന്നും{NOT_ML_AFTER}", "നമെന്നും"),
-    (rf"യെയോണാ{NOT_ML_AFTER}", "യെയാണോ"),
-    (rf"ഫലെത്ത{NOT_ML_AFTER}", "ഫലത്തെ"),
-    (rf"ത്തിങ്കെല{NOT_ML_AFTER}", "ത്തിങ്കലെ"),
-    (rf"ത്രെത്ത{NOT_ML_AFTER}", "ത്രത്തെ"),
-    (rf"ബന്ധെത്ത{NOT_ML_AFTER}", "ബന്ധത്തെ"),
-    (rf"യോഗെത്ത{NOT_ML_AFTER}", "യോഗത്തെ"),
-    (rf"കെള{NOT_ML_AFTER}", "കളെ"),
-    (rf"ഇവെയ{NOT_ML_AFTER}", "ഇവയെ"),
-    (rf"ഭേദഭേക്താ{NOT_ML_AFTER}", "ഭേദഭക്തോ"),
+    # "ത്തൎി" -> "ൎത്തി"
+    # "ത്തൎാ" -> "ൎത്താ"
+    "reorder reph then valli, dheekh at word end":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ി|ീ|ൂ|ു|ാ|ൃ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    # "കൎാം" -> "ൎകാം"
+    "reorder reph then dheekh, anusv, visarg at word end":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ാം|ാ|ം|ഃ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    # "ധൎ്വ" -> "ൎധ്വ"
+    "reorder reph then diacritic at word end":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(്യ|്ര|്വ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    # "വൎൎഗ" -> "ൎവൎഗ"
+    "reorder double reph":
+        (rf"(?P<s1>{syll})(?P<r1>(ൎ|഻))(?P<r2>(ൎ|഻))(?P<s2>{syll})", r"\g<r1>\g<s1>\g<r2>\g<s2>"),
 
-    (rf"{NOT_ML_BEFORE}തരേമ{NOT_ML_AFTER}", "തരമേ"),
+    # 'ക+ േ+ ാ' -> ' കോ'
+    # "പ്രൊ" -> "പ്രൊ"
+    "combine vol1": (rf"(?P<f>{syll})ൊ" , r"\g<f>ൊ"),
+    # "ക്രോ" -> "ക്രോ"
+    "combine vol2": (rf"(?P<f>{syll})ോ" , r"\g<f>ോ"),
+    # "കൌ" -> "കൌ"
+    "combine vol3": (rf"(?P<f>{syll})ൌ" , r"\g<f>ൌ"),  
+
+    # space before double syll, prolly a word break
+    # afaik no word starts with ഴ, ള, യി/യീ
+    # ക്യ, ക്ര, ക്വ are not starting so excluding യ ര വ in 2nd group.
+    # hence for വ്വ, യ്യ they're added separate
+    "compounds that can start word": (r"[\s\n](?P<f>(ക്ഷ))", r"  \g<f>"),
+    "possible word break compound": (r"[\s\n](?P<f>([ക-ഹ]്[ക-മറളഴശ-ഹ]))", r"\g<f>"),
+    "possible word break special": (r"[\s\n](?P<f>(വ്വ|യ്യ|ല്ല|യ[ിീ]|ള[ുൂീിെൊേൗൈ]|ഴ))", r"\g<f>")
+}
+
+dict_RE = [
+    (rf"ങെള{notMlA}" , "ങളെ"),
+    (rf"ഇങ്ങെന{notMlA}" , "ഇങ്ങനെ"),
+    (rf"രൂപെത്ത{notMlA}" , "രൂപത്തെ"),
+    (rf"എന്നല്ലൊം{notMlA}" , "എന്നെല്ലാം"),
+    (rf"നാശെമന്നു{notMlA}" , "നാശമെന്നു"),
+    (rf"പാഠേഭദം{notMlA}" , "പാഠഭേദം"),
+    (rf"അവെയ{notMlA}" , "അവയെ"),
+    (rf"നേട{notMlA}" , "നടേ"),
+    (rf"സ്ഥാനെത്ത{notMlA}", "സ്ഥാനത്തെ"),
+    (rf"സ്ഥാനേത്തതു{notMlA}", "സ്ഥാനത്തേതു"),
+    (rf"നെമന്നും{notMlA}", "നമെന്നും"),
+    (rf"യെയോണാ{notMlA}", "യെയാണോ"),
+    (rf"ഫലെത്ത{notMlA}", "ഫലത്തെ"),
+    (rf"ത്തിങ്കെല{notMlA}", "ത്തിങ്കലെ"),
+    (rf"ബന്ധെത്ത{notMlA}", "ബന്ധത്തെ"),
+    (rf"യോഗെത്ത{notMlA}", "യോഗത്തെ"),
+    (rf"കെള{notMlA}", "കളെ"),
+    (rf"കെളന്നു{notMlA}", "കളെന്നു"),
+    (rf"കെളന്നും{notMlA}", "കളെന്നും"),
+    (rf"കെളന്ന{notMlA}", "കളെന്ന"),
+    (rf"ഇവെയ{notMlA}", "ഇവയെ"),
+    (rf"ഭേദഭേക്താ{notMlA}", "ഭേദഭക്തോ"),
+    (rf"തെതെന്ന{notMlA}", "തെതന്നെ"),
+
+    (rf"{notMlB}തരേമ{notMlA}", "തരമേ"),
 
     ("ദ്യെത്ത", "ദ്യത്തെ"),
     ("ൻറെ" , "ന്റെ"),
-    ("സ്ത്രെത്ത" , "സ്ത്രത്തെ"),
     ("ജ്ജൎമയോ" , "ൎജ്ജമയോ"),
     ("ജ്ജൎമേയ" , "ൎജ്ജമയേ"),
     ("ള്ളൊമ" , "ള്ളാമെ"),
@@ -174,14 +173,12 @@ REPLACEMENTS = [
     ("ദ്ധൎങ്ങ" , "ൎദ്ധങ്ങ"),
     ("തേ്യാ", "ത്യോ"),
     ("ങ്ങേളാേരാ", "ങ്ങളോരോ"),
-    ("യാെണങ്കി", "യാണെങ്കി"),
     ("ത്രെമന്ന", "ത്രമെന്ന"),
     ("ങ്ങേള", "ങ്ങളേ"),
     ("മാേൎഗ്ഗണ", "മാൎഗ്ഗേണ"),
     ("ദംെകാണ്", "ദംകൊണ്"),
     ("കെളെക്കാ", "കളെക്കൊ"),
     ("കെളെകാ", "കളെകൊ"),
-    ("രിയകെള", "രിയകളെ"),
     ("ന്തരെത്ത", "ന്തരത്തെ"),
     ("മേറ്റതി", "മറ്റേതി"),
     ("മ്മൎങ്ങ", "ൎമ്മങ്ങ"),
@@ -193,6 +190,8 @@ REPLACEMENTS = [
     ("വണ്ണെമാക്ക", "വണ്ണമൊക്ക"),
     ("ണെമങ്കി", "ണമെങ്കി"),
     ("ലൊന്നുമെഞ്ചാ", "ലൊന്നുമഞ്ചൊ"),
+    ("ങെളല്ല", "ങളെല്ല"),
+    ("ത്രെത്ത", "ത്രത്തെ"),
     
     ("ഗണിതേഭ", "ഗണിതഭേ"),
     ("മാത്രേമ", "മാത്രമേ"),
@@ -231,6 +230,13 @@ REPLACEMENTS = [
     ("സമേഛദങ്ങ", "സമഛേദങ്ങ"),
     ("ഛേദെത്തെക്കാ", "ഛേദത്തെക്കൊ"),
     ("ഛേദെത്തയും", "ഛേദത്തെയും"),
+    ("അംശേത്തയും", "അംശത്തേയും"),
+    ("ഛേദേത്തയും", "ഛേദത്തേയും"),
+    ("ആദ്യേത്തത", "ആദ്യത്തേത"),
+    ("ഖണ്ഡെത്ത", "ഖണ്ഡത്തെ"),
+    ("രണ്ടാമേത്തതി", "രണ്ടാമത്തേതി"),
+    ("അവെയല്ലാ", "അവയെല്ലാ"),
+    ("അങ്ങെന", "അങ്ങനെ"),
 
     ("പൂവ്വൎവൽ", "പൂൎവ്വവൽ"),
     ("കൃതിഭൎവേൽ", "കൃതിൎഭവേൽ"),
@@ -241,15 +247,14 @@ REPLACEMENTS = [
     ("ഹാരൈകൎഹ", "ഹാരകൈൎഹ"),
     ("ദ്വേയാൎബ്ബ", "ദ്വയോൎബ്ബ"),
 
-    ("വൎഗ്ഗ യോ", "വൎഗ്ഗയോ"),    
+    ("വൎഗ്ഗ യോ", "വൎഗ്ഗയോ"),  
 
-    # space before double syll, prolly a word break
-    # afaik no word starts with ഴ, ള, യി, യീ
-    (r"[\s\n](?P<f>(([ക-ഹ]്[ക-ഹ])|യ[ിീ]|ള[ുൂീിെൊേൗൈ]|ഴ))", r"\g<f>")
+    (rf"നെതെന്ന{notMlA}", "നെതന്നെ"),
+
 ]
 
 
-
+instances = []
 def replace_in_file(filename):
     path = Path(filename)
     if not path.is_file():
@@ -259,25 +264,40 @@ def replace_in_file(filename):
     text = path.read_text(encoding="utf-8")
     print(f"Processing: {path}\n")
     replacements = 0
-    cases = 0
-    for pattern, replacement in REPLACEMENTS:
-        instances = []
+    rules_applied = 0
+    def replacer(match):
+        original = match.group(0)
+        replaced = match.expand(replacement)
+        instances.append((original, replaced))
+        return replaced
+    def handle_match(name=""):
+        global instances
 
-        def replacer(match):
-            original = match.group(0)
-            replaced = match.expand(replacement)
-            instances.append((original, replaced))
-            return replaced
-
-        text = re.sub(pattern, replacer, text)
         if instances:
-            print(f"/{pattern}/: {len(instances)} instances")
-            cases = cases + 1
-            replacements = replacements + len(instances)
+            if name != "" : print(f"{name}: {len(instances)} instances")
             for original, replaced in instances:
                 print(f'    "{original}" -> "{replaced}"')
+        l = len(instances)
+        instances = []
+        return l
 
-    print(f"\n replaced {replacements} instancse across {cases} cases")
+    print("Replacing with pattern")
+    for name, (pattern, replacement) in PATTERN_RE.items():
+        text = re.sub(pattern, replacer, text)
+        insts = handle_match(name)
+        if insts > 0:
+            replacements += insts
+            rules_applied += 1
+
+    print("\nReplacing with list")
+    for pattern, replacement in dict_RE:
+        text = re.sub(pattern, replacer, text)
+        insts = handle_match()
+        if insts > 0:
+            replacements += insts
+            rules_applied += 1
+
+    print(f"\n replaced {replacements} instancse across {rules_applied} cases")
     path.write_text(text, encoding="utf-8")
 
 if __name__ == "__main__":
