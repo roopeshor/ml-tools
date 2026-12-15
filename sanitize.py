@@ -69,17 +69,8 @@ PATTERN_RE = {
     "reorder indep vovel then dep":
         (rf"(?P<iv>[അ-ഔ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<iv>\g<s>\g<dv>"),
     
-    # 'ക ി' -> 'കി'
-    "rm spaced dep vovel and anusvaram":
-        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ി|ീ|ാ|ൗ|ം|ൃ|ഃ|ൄ))", r"\g<f>\g<a>"),
-
-    # 'ക ്' -> 'ക്'
-    "rm spaced postmarks":
-        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(്|ഁ|഼))", r"\g<f>\g<a>\g<w>"),
-    
-    # 'ക ൎ' -> 'ൎക'
-    "rm spaced premarks":
-        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ൎ|഻))", r"\g<a>\g<f>\g<w>"),
+    "reorder chill then dep vovel":
+        (rf"(?P<c>[ൺൻർൽൾ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<c>\g<s>\g<dv>"),
     
     # 'ൎെത' -> 'ൎത്തെ'
     "reorder reph then vov":
@@ -93,7 +84,9 @@ PATTERN_RE = {
     # "സ്സ്യൎ" -> "ൎസ്സ്യ"
     "reorder diacritic then reph at word end":
         (rf"(?P<f>{syll})(?P<v>(്യ|്ര|്വ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    
     # "ത്തൎ" -> "ൎത്ത"
+    # "ത്ഥൎ ം" -> "ൎത്ഥ ം" fixed later by "rm spaced dep vovel and anusvaram"
     "reorder syll then reph at word end":
         (rf"(?P<f>{syll})(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>"),
 
@@ -111,6 +104,20 @@ PATTERN_RE = {
     "reorder double reph":
         (rf"(?P<s1>{syll})(?P<r1>(ൎ|഻))(?P<r2>(ൎ|഻))(?P<s2>{syll})", r"\g<r1>\g<s1>\g<r2>\g<s2>"),
 
+
+    # 'ക ി' -> 'കി'
+    # "ത്ഥ ം" -> "ത്ഥം"
+    "rm spaced dep vovel and anusvaram":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ി|ീ|ാ|ൗ|ം|ൃ|ഃ|ൄ))", r"\g<f>\g<a>"),
+
+    # 'ക ്' -> 'ക്'
+    "rm spaced postmarks":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(്|ഁ|഼))", r"\g<f>\g<a>\g<w>"),
+    
+    # 'ക ൎ' -> 'ൎക'
+    "rm spaced premarks":
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ൎ|഻))", r"\g<a>\g<f>\g<w>"),
+    
     # 'ക+ േ+ ാ' -> ' കോ'
     # "പ്രൊ" -> "പ്രൊ"
     "combine vovel 1": (rf"(?P<f>{syll})ൊ" , r"\g<f>ൊ"),
