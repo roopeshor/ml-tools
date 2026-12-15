@@ -29,52 +29,48 @@ PATTERN_RE = {
     "qtd": (r"[“”]", '"'),
     "qts": (r"[‘’]", "'"),
 
-    "chillu1": ("ന്\u200D", "ൻ"),
-    "chillu2": ("ണ്\u200D", "ൺ"),
-    "chillu3": ("ര്\u200D", "ർ"),
-    "chillu4": ("ല്\u200D", "ൽ"),
-    "chillu5": ("ള്\u200D", "ൾ"),
+    "chillu 1": ("ന്\u200D", "ൻ"),
+    "chillu 2": ("ണ്\u200D", "ൺ"),
+    "chillu 3": ("ര്\u200D", "ർ"),
+    "chillu 4": ("ല്\u200D", "ൽ"),
+    "chillu 5": ("ള്\u200D", "ൾ"),
     
-    # not a good idea, eg: ദിഗ്‌യോഗ്യത
-    # (r"(\uFEFF|\uFFFE|\u2060|\u00AD|\u200D|\u200B)" , ""),
+    # BOM, noncharacter, WJ, soft hyphen, ZWJ, ZWSP
+    "ignorable codepoints" : (r"(\uFEFF|\uFFFE|\u2060|\u00AD|\u200D|\u200B)" , ""),
 
     # 'അെപ്ര' -> 'അപ്രെ'
     # '  േക്രാ'  -> ' ക്രോ'
-    # '  െക്രാ'  -> ' ക്രൊ'
-    # 'അെപ്രാ' -> 'അപ്രൊ' : the end െ + ാ will be handled later by combine_vol*
+    # 'അെപ്രാ' -> 'അപ്രൊ' : the end െ + ാ will be handled later by "combine vovel 1"
     # 'അെവൃ' -> 'അവൃെ'
     # 'േസ്യെത്ത'  -> 'സ്യേത്തെ'
-    "jumbled vol r sound":
-        (rf"(?<={ivov_nml_dvol})(?P<a>(െ|േ|ൈ))(?P<f>{syll})(?P<m>(്ര|ൃ|്യ))", r"\g<f>\g<m>\g<a>"),
-
-    # ' െക'  -> 'കെ'
     # 'ഉേപാ'  -> 'ഉപോ'
-    "vovel before cons":
+    "reorder vovel before letter word start":
         (rf"(?<={ivov_nml_dvol})(?P<a>(െ|ോ|േ|ൈ|ൗ|ൊ))(?P<f>{syll})" ,  r"\g<f>\g<a>"),
 
-    # 'ക്കെേരാ'  -> 'ക്കെരോ'
-    # 'ക്കോെത്ത' -> 'ക്കോത്തെ'
-    # 'ത്െകാ' -> 'ത്കൊ'
-    # 'ത്െതാ' -> 'ത്തൊ'
-    # 'ക്കിെതാ'  -> 'ക്കിതൊ'
-    # 'ക്കിെത'  -> 'ക്കിതെ'
-    # 'മേേല്പാ' -> 'മേല്പോ'
-    # 'ഉൌക' -> 'ഉെകൗ'
-    "reorder double vovel1":
-        (rf"(?P<s1>{syll})(?P<v1>(െ|ോ|േ|ൈ|ൗ|ൊ|്|ൌ))(?P<v2>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ))(?P<s2>{syll})" , r"\g<s1>\g<v1>\g<s2>\g<v2>"),
-    # 'ളുെട ' -> 'ളുടെ '
-    # 'ലൂെട ' -> 'ലൂടെ '
-    # 'വാെക' -> 'വാകെ'
-    "reorder double vovel2":
-        (rf"(?P<s1>{syll})(?P<v1>(ി|ീ|ു|ൂ|െ|േ|ൈ|ൊ|ൗ|ൌ|ാ))(?P<v2>(ി|ീ|ു|ൂ|െ|േ|ൈ|ൊ|ൗ|ൌ))(?P<s2>{syll})", r"\g<s1>\g<v1>\g<s2>\g<v2>"),
+    # "ത്െക" -> "ത്കെ"
+    # "ത്െത" -> "ത്തെ"
+    "reorder virama then dep vovel":
+        (rf"(?P<s1>{syll})(്)(?P<v>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ|ു|ൂ|ി|ീ))(?P<s2>{syll})" , r"\g<s1>്\g<s2>\g<v>"),
+    
+    # "സ്യേെത്ത" -> "സ്യേത്തെ"
+    # "ക്കെേര" -> "ക്കെരേ"
+    # "ക്കോെത്ത" -> "ക്കോത്തെ"
+    # "ക്കിെത" -> "ക്കിതെ"
+    # "മേേല്പ" -> "മേല്പേ"
+    # "ഉൌക" -> "ഉെകൗ" fixed later by "reorder indep vovel then dep"
+    # "ളുെട" -> "ളുടെ"
+    # "വാെക" -> "വാകെ"
+    "reorder double vovel":
+        (rf"(?P<s1>{syll})(?P<v1>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ|ു|ൂ|ി|ീ|ാ))(?P<v2>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ|ു|ൂ|ി|ീ))(?P<s2>{syll})", r"\g<s1>\g<v1>\g<s2>\g<v2>"),
 
     # "ഉെക" -> "ഉകെ"
     # "അിര" -> "അരി"
-    "reorder independent vovel then dependent":
+    # "ഉെകൗ" -> "ഉകൌ" fixed later by "combine vovel 3"
+    "reorder indep vovel then dep":
         (rf"(?P<iv>[അ-ഔ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<iv>\g<s>\g<dv>"),
     
     # 'ക ി' -> 'കി'
-    "rm spaced dep vov":
+    "rm spaced dep vovel and anusvaram":
         (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ി|ീ|ാ|ൗ|ം|ൃ|ഃ|ൄ))", r"\g<f>\g<a>"),
 
     # 'ക ്' -> 'ക്'
@@ -117,17 +113,21 @@ PATTERN_RE = {
 
     # 'ക+ േ+ ാ' -> ' കോ'
     # "പ്രൊ" -> "പ്രൊ"
-    "combine vol1": (rf"(?P<f>{syll})ൊ" , r"\g<f>ൊ"),
+    "combine vovel 1": (rf"(?P<f>{syll})ൊ" , r"\g<f>ൊ"),
     # "ക്രോ" -> "ക്രോ"
-    "combine vol2": (rf"(?P<f>{syll})ോ" , r"\g<f>ോ"),
+    "combine vovel 2": (rf"(?P<f>{syll})ോ" , r"\g<f>ോ"),
     # "കൌ" -> "കൌ"
-    "combine vol3": (rf"(?P<f>{syll})ൌ" , r"\g<f>ൌ"),  
+    "combine vovel 3": (rf"(?P<f>{syll})ൌ" , r"\g<f>ൌ"),  
 
-    # space before double syll, prolly a word break
-    # afaik no word starts with ഴ, ള, യി/യീ
-    # ക്യ, ക്ര, ക്വ are not starting so excluding യ ര വ in 2nd group.
-    # hence for വ്വ, യ്യ they're added separate
+    ## space before double syll, prolly a word break
+
+    # first add extra space for combinations that can start new word, this
+    # extra space will be removed by next substitution, but preserved new word start
     "compounds that can start word": (r"[\s\n](?P<f>(ക്ഷ))", r"  \g<f>"),
+    
+    # afaik no word starts with ഴ, ള, യി/യീ
+    # ക്യ, ക്ര, ക്വ diacritics can start new word so excluding യ ര വ in 2nd group.
+    # hence for വ്വ, യ്യ they're added separate
     "possible word break compound": (r"[\s\n](?P<f>([ക-ഹ]്[ക-മറളഴശ-ഹ]))", r"\g<f>"),
     "possible word break special": (r"[\s\n](?P<f>(വ്വ|യ്യ|ല്ല|യ[ിീ]|ള[ുൂീിെൊേൗൈ]|ഴ))", r"\g<f>")
 }
