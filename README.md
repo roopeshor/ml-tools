@@ -3,7 +3,7 @@
 Set of tools I found/created for doing works in wiki projects, etc.
 
 ## [sanitize.py](sanitize.py)
-Reorders the characters that gets jumpled in Sayahna's PDFs which are produced by Ithal
+Reorders the characters that gets jumpled in Sayahna's PDFs which are produced by XeLaTeX
 
 Eg:
 

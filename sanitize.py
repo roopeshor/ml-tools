@@ -15,6 +15,9 @@ import sys
 # a syllable: ക്ക, ണ്ട. Still including അ-ഔ for single letter match
 syll = r"([അ-ഹ])(്([അ-ഹ]))?"
 
+# dependent vovel
+depV = r"(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ)"
+
 # white space
 ws = r"[\s\n\r]"
 
@@ -23,7 +26,7 @@ notMlB = r"(?<![ഀ-ൿ])"
 notMlA = r"(?![ഀ-ൿ])"
 
 # matches independent vovels, non ml characters, dependent vovel chars followed by anusvaram: െം,  േം, etc.
-ivov_nml_dvol = r"([അ-ഔ]|[^ഀ-ൿ]|([ാീിുൂെോേൗൈൊ]ം))"
+ivov_nml_dvol = rf"([അ-ഔ]|[^ഀ-ൿ]|({depV}ം))"
 
 PATTERN_RE = {
     "qtd": (r"[“”]", '"'),
@@ -61,16 +64,17 @@ PATTERN_RE = {
     # "ളുെട" -> "ളുടെ"
     # "വാെക" -> "വാകെ"
     "reorder double vovel":
-        (rf"(?P<s1>{syll})(?P<v1>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ|ു|ൂ|ി|ീ|ാ))(?P<v2>(െ|ോ|േ|ൈ|ൗ|ൊ|ൌ|ു|ൂ|ി|ീ))(?P<s2>{syll})", r"\g<s1>\g<v1>\g<s2>\g<v2>"),
+        (rf"(?P<s1>{syll})(?P<v1>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ|ം))(?P<v2>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ))(?P<s2>{syll})", r"\g<s1>\g<v1>\g<s2>\g<v2>"),
 
     # "ഉെക" -> "ഉകെ"
     # "അിര" -> "അരി"
     # "ഉെകൗ" -> "ഉകൌ" fixed later by "combine vovel 3"
     "reorder indep vovel then dep":
-        (rf"(?P<iv>[അ-ഔ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<iv>\g<s>\g<dv>"),
+        (rf"(?P<iv>[അ-ഔ])(?P<dv>{depV})(?P<s>{syll})", r"\g<iv>\g<s>\g<dv>"),
     
+    # "ൾേക്ക" -> "ൾക്കേ"
     "reorder chill then dep vovel":
-        (rf"(?P<c>[ൺൻർൽൾ])(?P<dv>(ി|ീ|ു|ൂ|ൃ|െ|േ|ൈ|ൊ|ോ|ൗ|ൌ|ാ))(?P<s>{syll})", r"\g<c>\g<s>\g<dv>"),
+        (rf"(?P<c>[ൺൻർൽൾ])(?P<dv>{depV})(?P<s>{syll})", r"\g<c>\g<s>\g<dv>"),
     
     # 'ൎെത' -> 'ൎത്തെ'
     "reorder reph then vov":
@@ -79,8 +83,10 @@ PATTERN_RE = {
     #  "ക്കിൎ" -> "ൎക്കി"
     "reorder valli, dheekh then reph at word end":
         (rf"(?P<f>{syll})(?P<v>(ി|ീ|ൂ|ു|ാ|ൃ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+
     "reorder dheekh, anusv, visarg then reph at word end":
         (rf"(?P<f>{syll})(?P<v>(ാം|ാ|ം|ഃ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    
     # "സ്സ്യൎ" -> "ൎസ്സ്യ"
     "reorder diacritic then reph at word end":
         (rf"(?P<f>{syll})(?P<v>(്യ|്ര|്വ))(?P<r>(ൎ|഻)){notMlA}", r"\g<r>\g<f>\g<v>"),
@@ -92,18 +98,20 @@ PATTERN_RE = {
 
     # "ത്തൎി" -> "ൎത്തി"
     # "ത്തൎാ" -> "ൎത്താ"
-    "reorder reph then valli, dheekh at word end":
-        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ി|ീ|ൂ|ു|ാ|ൃ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    "reorder reph then valli, dheekh":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ി|ീ|ൂ|ു|ാ|ൃ))", r"\g<r>\g<f>\g<v>"),
+    
     # "കൎാം" -> "ൎകാം"
-    "reorder reph then dheekh, anusv, visarg at word end":
-        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ാം|ാ|ം|ഃ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    "reorder reph then dheekh, anusv, visarg":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(ാം|ാ|ം|ഃ))", r"\g<r>\g<f>\g<v>"),
+    
     # "ധൎ്വ" -> "ൎധ്വ"
-    "reorder reph then diacritic at word end":
-        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(്യ|്ര|്വ)){notMlA}", r"\g<r>\g<f>\g<v>"),
+    "reorder reph then diacritic":
+        (rf"(?P<f>{syll})(?P<r>(ൎ|഻))(?P<v>(്യ|്ര|്വ))", r"\g<r>\g<f>\g<v>"),
+    
     # "വൎൎഗ" -> "ൎവൎഗ"
     "reorder double reph":
         (rf"(?P<s1>{syll})(?P<r1>(ൎ|഻))(?P<r2>(ൎ|഻))(?P<s2>{syll})", r"\g<r1>\g<s1>\g<r2>\g<s2>"),
-
 
     # 'ക ി' -> 'കി'
     # "ത്ഥ ം" -> "ത്ഥം"
@@ -112,11 +120,11 @@ PATTERN_RE = {
 
     # 'ക ്' -> 'ക്'
     "rm spaced postmarks":
-        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(്|ഁ|഼))", r"\g<f>\g<a>\g<w>"),
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(്|ഁ|഼))", r"\g<f>\g<a>"),
     
     # 'ക ൎ' -> 'ൎക'
     "rm spaced premarks":
-        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ൎ|഻))", r"\g<a>\g<f>\g<w>"),
+        (rf"(?P<f>{syll})(?P<w>{ws})(?P<a>(ൎ|഻))", r"\g<a>\g<f>"),
     
     # 'ക+ േ+ ാ' -> ' കോ'
     # "പ്രൊ" -> "പ്രൊ"
@@ -130,7 +138,7 @@ PATTERN_RE = {
 
     # first add extra space for combinations that can start new word, this
     # extra space will be removed by next substitution, but preserved new word start
-    "compounds that can start word": (r"[\s\n](?P<f>(ക്ഷ))", r"  \g<f>"),
+    "compounds that can start word": (r"[\s\n](?P<f>(ക്ഷ|സ്ഥ|സ്ക))", r"  \g<f>"),
     
     # afaik no word starts with ഴ, ള, യി/യീ
     # ക്യ, ക്ര, ക്വ diacritics can start new word so excluding യ ര വ in 2nd group.
@@ -163,6 +171,9 @@ dict_RE = [
     (rf"ഇവെയ{notMlA}", "ഇവയെ"),
     (rf"ഭേദഭേക്താ{notMlA}", "ഭേദഭക്തോ"),
     (rf"തെതെന്ന{notMlA}", "തെതന്നെ"),
+    (rf"തെന്ന{notMlA}", "തന്നെ"),
+    (rf"ശെത്തെക്കാണ്ടു{notMlA}", "ശത്തെക്കൊണ്ടു"),
+    (rf"കുമേത്ര{notMlA}", "കുമത്രേ"),
 
     (rf"{notMlB}തരേമ{notMlA}", "തരമേ"),
 
@@ -199,6 +210,7 @@ dict_RE = [
     ("ലൊന്നുമെഞ്ചാ", "ലൊന്നുമഞ്ചൊ"),
     ("ങെളല്ല", "ങളെല്ല"),
     ("ത്രെത്ത", "ത്രത്തെ"),
+    ("ക്രിയെയ", "ക്രിയയെ"),
     
     ("ഗണിതേഭ", "ഗണിതഭേ"),
     ("മാത്രേമ", "മാത്രമേ"),
@@ -244,6 +256,10 @@ dict_RE = [
     ("രണ്ടാമേത്തതി", "രണ്ടാമത്തേതി"),
     ("അവെയല്ലാ", "അവയെല്ലാ"),
     ("അങ്ങെന", "അങ്ങനെ"),
+    ("ഹാരകെത്ത", "ഹാരകത്തെ"),
+    ("ഹായ്യൎത്ത", "ഹാൎയ്യത്ത"),
+    ("ഛേദെത്ത", "ഛേദത്തെ"),
+    ("കായ്യൎസ്", "കാൎയ്യസ്"),
 
     ("പൂവ്വൎവൽ", "പൂൎവ്വവൽ"),
     ("കൃതിഭൎവേൽ", "കൃതിൎഭവേൽ"),
@@ -262,6 +278,8 @@ dict_RE = [
 
 
 instances = []
+# instances captured by "compounds that can start word"
+no_op_instancs = []
 def replace_in_file(filename):
     path = Path(filename)
     if not path.is_file():
@@ -278,13 +296,22 @@ def replace_in_file(filename):
         instances.append((original, replaced))
         return replaced
     def handle_match(name=""):
-        global instances
+        global instances, no_op_instancs
+        l = len(instances)
+        if (name == "compounds that can start word"):
+            print(f"Preparing compounds that can start word ({l} instances)")
+            no_op_instancs = l
+            l = 0
+        elif (name == "possible word break compound" and no_op_instancs > 0):
+            pat = re.compile(PATTERN_RE["compounds that can start word"][0])
+            instances = [item for item in instances if not pat.search(item[0])]
+            l = len(instances)
+        
+        if l > 0 and name != "" : print(f"{name}: {l} instances")
 
-        if instances:
-            if name != "" : print(f"{name}: {len(instances)} instances")
+        if l > 0:
             for original, replaced in instances:
                 print(f'    "{original}" -> "{replaced}"')
-        l = len(instances)
         instances = []
         return l
 
